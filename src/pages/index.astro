@@ -7,122 +7,162 @@ import '../styles/atlas.css';
 import HeroWeaveStage from '../components/islands/HeroWeaveStage';
 import ReadingStudio from '../components/islands/ReadingStudio';
 import LanguageAtlas from '../components/islands/LanguageAtlas';
+
+const SCRIPT_RIBBON = [
+  { code: 'es', label: 'Español', script: 'default', dir: 'ltr' },
+  { code: 'zh', label: '中文', script: 'cjk', dir: 'ltr' },
+  { code: 'ja', label: '日本語', script: 'cjk', dir: 'ltr' },
+  { code: 'ko', label: '한국어', script: 'cjk', dir: 'ltr' },
+  { code: 'ar', label: 'العربية', script: 'ar', dir: 'rtl' },
+  { code: 'fr', label: 'Français', script: 'default', dir: 'ltr' },
+  { code: 'de', label: 'Deutsch', script: 'default', dir: 'ltr' },
+  { code: 'it', label: 'Italiano', script: 'default', dir: 'ltr' },
+  { code: 'pt', label: 'Português', script: 'default', dir: 'ltr' },
+  { code: 'ru', label: 'Русский', script: 'default', dir: 'ltr' },
+  { code: 'en', label: 'English', script: 'default', dir: 'ltr' },
+] as const;
 ---
 
 <BaseLayout>
-  <section id="weave" class="page-section hero-section" aria-labelledby="hero-heading">
-    <div class="hero-header">
-      <h1 id="hero-heading" class="hero-title">Read real prose in two languages at once.</h1>
-      <div class="hero-aside">
-        <p class="hero-lead">
-          Start in a language you already read. Dial three independent weave controls: mixed sub-sentence phrases or whole alternating sentences, target share from 15% to 75%, and proficiency level from A1 to C2.
-        </p>
-        <div class="hero-actions">
-          <a class="btn btn-primary" href="#download">Download Diglota</a>
-          <a class="btn" href="#reading-studio">Try the reading studio</a>
-        </div>
-      </div>
-    </div>
-
-    <div class="hero-stage-wrap">
-      <HeroWeaveStage client:load />
-    </div>
-  </section>
-
-  <section id="reading-studio" class="page-section" aria-labelledby="studio-heading">
-    <div class="section-intro">
-      <h2 id="studio-heading" class="section-title">The Diglota reader, calm as a printed page</h2>
-      <p class="section-lead">
-        Tap any teal word for an anchored lookup popover with lemma, pronunciation, examples, and one-click saving to your deck alongside the Focus vocabulary rail. Trigger Hear, Translate, Explain, or Read aloud whenever a sentence resists, while script aids and FSRS underlines fade as words mature.
-      </p>
-    </div>
-
-    <ReadingStudio client:visible />
-  </section>
-
-  <section id="languages" class="page-section" aria-labelledby="languages-heading">
-    <div class="section-intro">
-      <h2 id="languages-heading" class="section-title">Eleven languages, engineered from profiles</h2>
-      <p class="section-lead">
-        Languages cannot share a single tokenizer or reading overlay. Diglota derives unspaced CJK max-matching, Japanese okurigana ruby splitting, right-to-left Arabic Tashkeel, dual-script Hanja and Furigana, and European clitic and IPA support directly from each language profile.
-      </p>
-    </div>
-
-    <LanguageAtlas client:visible />
-  </section>
-
-  <section id="download" class="page-section" aria-labelledby="download-heading">
-    <div class="colophon-grid">
-      <div class="colophon-copy">
-        <h2 id="download-heading">Local-first, on your own machine</h2>
-        <p class="colophon-prose">
-          Your library, lookup history, and FSRS review schedule live in SQLite on your disk with no account and no subscription. Install the Windows desktop bundle or launch directly from a local Python checkout.
-        </p>
-
-        <div class="colophon-version">
-          <span>Latest release</span>
-          <code id="diglota-version">v2.4.0</code>
-        </div>
-
-        <div class="cli-snippet">
-          <code id="cli-command">python run.py</code>
-          <button type="button" class="btn btn-sm" id="copy-cli-btn" aria-live="polite">Copy command</button>
-        </div>
-
-        <div class="colophon-actions">
-          <a
-            class="btn btn-primary"
-            href="https://github.com/duzui300/diglota/releases/latest"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Download Windows installer
-          </a>
-          <a
-            class="btn"
-            href="https://github.com/duzui300/diglota"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Browse GitHub repository
-          </a>
-          <a
-            class="btn btn-quiet"
-            href="https://github.com/duzui300/diglota/releases"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Get Diglota Clipper extension
-          </a>
+  <section id="weave" class="page-band hero-band" aria-labelledby="hero-heading">
+    <div class="page-section hero-section">
+      <div class="hero-header">
+        <h1 id="hero-heading" class="hero-title">Read real prose in two languages at once.</h1>
+        <div class="hero-aside">
+          <p class="hero-lead">
+            Diglota weaves target-language phrases or whole sentences into texts you already enjoy, then fades the scaffolding as words stick.
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#download">Download Diglota</a>
+            <a class="btn" href="#reading-studio">Try 5 languages</a>
+          </div>
         </div>
       </div>
 
-      <dl class="spec-ledger" aria-label="Technical specifications">
-        <div class="spec-row">
-          <dt>Starter library</dt>
-          <dd>108 starter lessons calibrated across CEFR, HSK, JLPT, and TOPIK levels</dd>
+      <ul class="script-ribbon" aria-label="Eleven supported languages">
+        {SCRIPT_RIBBON.map((item) => (
+          <li class="script-ribbon-item">
+            <a
+              href="#languages"
+              class="script-ribbon-link"
+              lang={item.code}
+              dir={item.dir}
+              data-script={item.script}
+            >
+              {item.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+
+      <div class="hero-stage-wrap">
+        <HeroWeaveStage client:load />
+      </div>
+    </div>
+  </section>
+
+  <section id="reading-studio" class="page-band studio-band" aria-labelledby="studio-heading">
+    <div class="page-section">
+      <div class="section-intro">
+        <h2 id="studio-heading" class="section-title">The Diglota reader, calm as a printed page</h2>
+        <p class="section-lead">
+          Switch across five writing systems to try word popovers, adaptive script aids, sentence translation, and read-aloud.
+        </p>
+      </div>
+
+      <ReadingStudio client:visible />
+    </div>
+  </section>
+
+  <section id="languages" class="page-band atlas-band" aria-labelledby="languages-heading">
+    <div class="page-section">
+      <div class="section-intro">
+        <h2 id="languages-heading" class="section-title">Eleven languages, engineered from profiles</h2>
+        <p class="section-lead">
+          Every language gets its own reading aids, word segmentation, and proficiency scale across 110 directed pairs.
+        </p>
+      </div>
+
+      <LanguageAtlas client:visible />
+    </div>
+  </section>
+
+  <section id="download" class="page-band download-band" aria-labelledby="download-heading">
+    <div class="page-section download-section">
+      <div class="colophon-card">
+        <div class="colophon-grid">
+          <div class="colophon-copy">
+            <h2 id="download-heading">Local-first, on your own machine</h2>
+            <p class="colophon-prose">
+              Your library, lookup history, and FSRS review schedule stay in SQLite on your disk with no account and no subscription. Install the Windows desktop bundle or launch directly from Python.
+            </p>
+
+            <div class="colophon-version">
+              <span>Latest release</span>
+              <code id="diglota-version">v2.4.0</code>
+            </div>
+
+            <div class="cli-snippet">
+              <code id="cli-command">python run.py</code>
+              <button type="button" class="btn btn-sm colophon-copy-btn" id="copy-cli-btn" aria-live="polite">Copy command</button>
+            </div>
+
+            <div class="colophon-actions">
+              <a
+                class="btn colophon-btn-primary"
+                href="https://github.com/duzui300/diglota/releases/latest"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Download Windows installer
+              </a>
+              <a
+                class="btn colophon-btn-secondary"
+                href="https://github.com/duzui300/diglota"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Browse GitHub repository
+              </a>
+              <a
+                class="btn btn-quiet colophon-btn-quiet"
+                href="https://github.com/duzui300/diglota/releases"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Get Diglota Clipper extension
+              </a>
+            </div>
+          </div>
+
+          <dl class="spec-ledger" aria-label="Technical specifications">
+            <div class="spec-row">
+              <dt>Starter library</dt>
+              <dd>108 starter stories calibrated across CEFR, HSK, JLPT, and TOPIK levels</dd>
+            </div>
+            <div class="spec-row">
+              <dt>Offline lexicons</dt>
+              <dd>110 offline SQLite bilingual dictionaries prebuilt for every directed pair</dd>
+            </div>
+            <div class="spec-row">
+              <dt>Memory scheduler</dt>
+              <dd>Pure-Python FSRS-4.5 scheduler controlling adaptive gloss fade and reviews</dd>
+            </div>
+            <div class="spec-row">
+              <dt>Web runtime</dt>
+              <dd>Zero-build native ES modules with paper, sepia, and night reading themes</dd>
+            </div>
+            <div class="spec-row">
+              <dt>Audio and AI</dt>
+              <dd>Optional browser Kokoro neural TTS and OpenAI-compatible weaving notes</dd>
+            </div>
+            <div class="spec-row">
+              <dt>License</dt>
+              <dd>GNU AGPL-3.0 free software, inspectable and modifiable end to end</dd>
+            </div>
+          </dl>
         </div>
-        <div class="spec-row">
-          <dt>Offline lexicons</dt>
-          <dd>110 offline SQLite bilingual lexicons prebuilt for every directed language pair</dd>
-        </div>
-        <div class="spec-row">
-          <dt>Memory scheduler</dt>
-          <dd>Pure-Python FSRS-4.5 scheduler controlling adaptive gloss fade and review intervals</dd>
-        </div>
-        <div class="spec-row">
-          <dt>Web runtime</dt>
-          <dd>Zero-build native ES modules served locally with paper, sepia, and night reading themes</dd>
-        </div>
-        <div class="spec-row">
-          <dt>Audio and AI</dt>
-          <dd>Optional browser Kokoro neural TTS and optional OpenAI-compatible AI for weaving and grammar notes</dd>
-        </div>
-        <div class="spec-row">
-          <dt>License</dt>
-          <dd>GNU AGPL-3.0 free software, inspectable and modifiable end to end</dd>
-        </div>
-      </dl>
+      </div>
     </div>
   </section>
 

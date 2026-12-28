@@ -11,7 +11,7 @@ import type {
   StudioPairId,
 } from '../../engine/types';
 
-type AtlasView = 'ledger' | 'matrix';
+type AtlasView = 'matrix' | 'ledger';
 
 interface LedgerGroup {
   readonly id: string;
@@ -32,14 +32,14 @@ const LEDGER_GROUPS: ReadonlyArray<LedgerGroup> = [
   },
   {
     id: 'euro',
-    title: 'Latin and Cyrillic phonetics and morphology',
+    title: 'Latin and Cyrillic scripts',
     codes: ['en', 'es', 'fr', 'de', 'it', 'pt', 'ru'],
   },
 ];
 
 const ATLAS_VIEWS: ReadonlyArray<{ readonly id: AtlasView; readonly label: string }> = [
-  { id: 'ledger', label: 'Linguistic ledger' },
   { id: 'matrix', label: '11x11 pair matrix' },
+  { id: 'ledger', label: 'Linguistic ledger' },
 ];
 
 const SCRIPT_FONT_BUCKET: Readonly<Record<ScriptId, 'cjk' | 'ar' | 'default'>> = {
@@ -51,12 +51,10 @@ const SCRIPT_FONT_BUCKET: Readonly<Record<ScriptId, 'cjk' | 'ar' | 'default'>> =
   hangul: 'cjk',
 };
 
-const ROUTE_META: Readonly<
-  Record<SegmenterKind, { readonly key: 'hmm' | 'cross' | 'han'; readonly short: string }>
-> = {
-  SameScriptHMMSegmenter: { key: 'hmm', short: 'HMM' },
-  CrossScriptSegmenter: { key: 'cross', short: 'X' },
-  HanOverlapSegmenter: { key: 'han', short: 'Han' },
+const ROUTE_KEY: Readonly<Record<SegmenterKind, 'hmm' | 'cross' | 'han'>> = {
+  SameScriptHMMSegmenter: 'hmm',
+  CrossScriptSegmenter: 'cross',
+  HanOverlapSegmenter: 'han',
 };
 
 function formatAidMeta(profile: LanguageProfileSpec): string {
@@ -66,7 +64,7 @@ function formatAidMeta(profile: LanguageProfileSpec): string {
 
 export default function LanguageAtlas(): JSX.Element {
   const reducedMotion = useReducedMotion();
-  const [view, setView] = useState<AtlasView>('ledger');
+  const [view, setView] = useState<AtlasView>('matrix');
   const [baseLang, setBaseLang] = useState<LangCode>('en');
   const [targetLang, setTargetLang] = useState<LangCode>('ja');
 
@@ -132,6 +130,7 @@ export default function LanguageAtlas(): JSX.Element {
   }
 
   const hasDualAids = summary.activeAids.length > 1;
+  const targetFontBucket = SCRIPT_FONT_BUCKET[summary.target.script];
   const pillTransition = reducedMotion
     ? { duration: 0 }
     : { type: 'spring' as const, stiffness: 460, damping: 36 };
@@ -169,14 +168,139 @@ export default function LanguageAtlas(): JSX.Element {
         </div>
 
         <p className="atlas-summary-stat">
-          11 language profiles, 110 directed pairs, 3 segmenter pipelines
+          11 languages · 110 directed pairs · 5 live studio specimens
         </p>
       </div>
 
       <div className="atlas-layout">
         <div className="atlas-main">
           <AnimatePresence mode="wait" initial={false}>
-            {view === 'ledger' ? (
+            {view === 'matrix' ? (
+              <motion.div
+                key="matrix"
+                id="atlas-panel-matrix"
+                role="tabpanel"
+                aria-labelledby="atlas-tab-matrix"
+                className="atlas-matrix-panel"
+                initial={reducedMotion ? false : { opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={reducedMotion ? undefined : { opacity: 0, y: -4 }}
+                transition={panelTransition}
+              >
+                <div className="atlas-matrix-legend">
+                  <span className="atlas-matrix-hint">
+                    Pick any base row and target column to inspect
+                  </span>
+                  <div className="atlas-legend-keys">
+                    <span className="atlas-legend-item">
+                      <span className="atlas-swatch atlas-swatch-hmm" aria-hidden="true" />
+                      Same script
+                    </span>
+                    <span className="atlas-legend-item">
+                      <span className="atlas-swatch atlas-swatch-cross" aria-hidden="true" />
+                      Cross script
+                    </span>
+                    <span className="atlas-legend-item">
+                      <span className="atlas-swatch atlas-swatch-han" aria-hidden="true" />
+                      Shared Han
+                    </span>
+                    <span className="atlas-legend-item">
+                      <span className="atlas-swatch atlas-swatch-showcase" aria-hidden="true" />
+                      Live in studio
+                    </span>
+                  </div>
+                </div>
+
+                <div className="atlas-matrix-scroll">
+                  <table className="atlas-matrix">
+                    <caption className="sr-only">
+                      Directed language pair matrix across 110 language combinations
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th scope="col" className="atlas-matrix-corner">
+                          Base \ Target
+                        </th>
+                        {LANGUAGE_ORDER.map((colCode) => (
+                          <th
+                            key={colCode}
+                            scope="col"
+                            data-active-axis={colCode === targetLang}
+                            title={LANGUAGE_PROFILES[colCode].name}
+                          >
+                            {colCode}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {LANGUAGE_ORDER.map((rowCode) => (
+                        <tr key={rowCode}>
+                          <th
+                            scope="row"
+                            data-active-axis={rowCode === baseLang}
+                            title={LANGUAGE_PROFILES[rowCode].name}
+                          >
+                            {rowCode}
+                          </th>
+                          {LANGUAGE_ORDER.map((colCode) => {
+                            if (rowCode === colCode) {
+                              return (
+                                <td key={colCode}>
+                                  <span className="atlas-cell-self" aria-hidden="true">
+                                    ·
+                                  </span>
+                                </td>
+                              );
+                            }
+
+                            const pairKey = `${rowCode}-${colCode}`;
+                            const cellRoute = matrixRoutes.get(pairKey);
+                            if (!cellRoute) return <td key={colCode} />;
+                            const routeKey = ROUTE_KEY[cellRoute.segmenter];
+                            const selected = rowCode === baseLang && colCode === targetLang;
+                            const isDual = cellRoute.activeAids.length > 1;
+                            const isShowcase = Boolean(cellRoute.showcasePairId);
+                            const cellLabel = `${cellRoute.base.name} to ${cellRoute.target.name}: ${cellRoute.segmenter}${isDual ? ', dual reading aids' : ''}${isShowcase ? ', live in reading studio' : ''}`;
+
+                            return (
+                              <td key={colCode}>
+                                <button
+                                  type="button"
+                                  className="atlas-cell-btn"
+                                  data-pair={pairKey}
+                                  data-route={routeKey}
+                                  data-selected={selected}
+                                  data-showcase={isShowcase}
+                                  aria-pressed={selected}
+                                  aria-label={cellLabel}
+                                  title={cellLabel}
+                                  onClick={() => {
+                                    setBaseLang(rowCode);
+                                    setTargetLang(colCode);
+                                  }}
+                                >
+                                  {routeKey === 'han' ? (
+                                    <span className="atlas-cell-han" aria-hidden="true">
+                                      漢
+                                    </span>
+                                  ) : (
+                                    <span
+                                      className={`atlas-cell-glyph atlas-cell-glyph-${routeKey}`}
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                </button>
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </motion.div>
+            ) : (
               <motion.div
                 key="ledger"
                 id="atlas-panel-ledger"
@@ -268,121 +392,14 @@ export default function LanguageAtlas(): JSX.Element {
                   </section>
                 ))}
               </motion.div>
-            ) : (
-              <motion.div
-                key="matrix"
-                id="atlas-panel-matrix"
-                role="tabpanel"
-                aria-labelledby="atlas-tab-matrix"
-                className="atlas-matrix-panel"
-                initial={reducedMotion ? false : { opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={reducedMotion ? undefined : { opacity: 0, y: -4 }}
-                transition={panelTransition}
-              >
-                <div className="atlas-matrix-legend">
-                  <span>Rows are base language; columns are target language.</span>
-                  <div className="atlas-legend-keys">
-                    <span className="atlas-legend-item">
-                      <span className="atlas-swatch atlas-swatch-hmm" aria-hidden="true" />
-                      HMM same-script
-                    </span>
-                    <span className="atlas-legend-item">
-                      <span className="atlas-swatch atlas-swatch-cross" aria-hidden="true" />
-                      Cross-script
-                    </span>
-                    <span className="atlas-legend-item">
-                      <span className="atlas-swatch atlas-swatch-han" aria-hidden="true" />
-                      Han overlap
-                    </span>
-                  </div>
-                </div>
-
-                <div className="atlas-matrix-scroll">
-                  <table className="atlas-matrix">
-                    <caption className="sr-only">
-                      Directed language pair matrix showing segmenter routing across 110 pairs
-                    </caption>
-                    <thead>
-                      <tr>
-                        <th scope="col" className="atlas-matrix-corner">
-                          Base \ Target
-                        </th>
-                        {LANGUAGE_ORDER.map((colCode) => (
-                          <th
-                            key={colCode}
-                            scope="col"
-                            data-active-axis={colCode === targetLang}
-                            title={LANGUAGE_PROFILES[colCode].name}
-                          >
-                            {colCode}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {LANGUAGE_ORDER.map((rowCode) => (
-                        <tr key={rowCode}>
-                          <th
-                            scope="row"
-                            data-active-axis={rowCode === baseLang}
-                            title={LANGUAGE_PROFILES[rowCode].name}
-                          >
-                            {rowCode}
-                          </th>
-                          {LANGUAGE_ORDER.map((colCode) => {
-                            if (rowCode === colCode) {
-                              return (
-                                <td key={colCode}>
-                                  <span className="atlas-cell-self" aria-hidden="true">
-                                    ·
-                                  </span>
-                                </td>
-                              );
-                            }
-
-                            const cellRoute = matrixRoutes.get(`${rowCode}-${colCode}`);
-                            if (!cellRoute) return <td key={colCode} />;
-                            const routeMeta = ROUTE_META[cellRoute.segmenter];
-                            const selected = rowCode === baseLang && colCode === targetLang;
-                            const isDual = cellRoute.activeAids.length > 1;
-                            const cellLabel = `${cellRoute.base.name} to ${cellRoute.target.name}: ${cellRoute.segmenter}${isDual ? ', dual reading aids' : ''}`;
-
-                            return (
-                              <td key={colCode}>
-                                <button
-                                  type="button"
-                                  className="atlas-cell-btn"
-                                  data-route={routeMeta.key}
-                                  data-selected={selected}
-                                  data-showcase={Boolean(cellRoute.showcasePairId)}
-                                  aria-pressed={selected}
-                                  aria-label={cellLabel}
-                                  title={cellLabel}
-                                  onClick={() => {
-                                    setBaseLang(rowCode);
-                                    setTargetLang(colCode);
-                                  }}
-                                >
-                                  {isDual ? '2x' : routeMeta.short}
-                                </button>
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </motion.div>
             )}
           </AnimatePresence>
         </div>
 
-        <aside className="atlas-inspector" aria-label="Pair engineering inspector">
+        <aside className="atlas-inspector" aria-label="Language pair inspector">
           <div className="inspector-pair-bar">
             <div className="inspector-select-field">
-              <label htmlFor="atlas-base-select">Base language</label>
+              <label htmlFor="atlas-base-select">Base</label>
               <select
                 id="atlas-base-select"
                 value={baseLang}
@@ -403,11 +420,19 @@ export default function LanguageAtlas(): JSX.Element {
               aria-label="Swap base and target languages"
               title="Swap base and target languages"
             >
-              Swap
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M3 5.5h10m0 0-2.5-2.5M13 5.5 10.5 8M13 10.5H3m0 0L5.5 8M3 10.5 5.5 13"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
             </button>
 
             <div className="inspector-select-field">
-              <label htmlFor="atlas-target-select">Target language</label>
+              <label htmlFor="atlas-target-select">Target</label>
               <select
                 id="atlas-target-select"
                 value={targetLang}
@@ -429,89 +454,78 @@ export default function LanguageAtlas(): JSX.Element {
             animate={{ opacity: 1, y: 0 }}
             transition={panelTransition}
           >
-            <div className="inspector-heading-row">
-              <h3 className="inspector-pair-title">
-                {summary.base.name} to {summary.target.name}
-              </h3>
-              <span className="inspector-pair-code">{summary.pairId}</span>
+            <div className="inspector-specimen">
+              <div className="inspector-specimen-meta">
+                <h3 className="inspector-pair-title">
+                  {summary.base.name} to {summary.target.name}
+                </h3>
+                <span className="inspector-pair-code">{summary.pairId}</span>
+              </div>
+              <p
+                className="inspector-specimen-text"
+                lang={summary.target.code}
+                dir={summary.target.direction}
+                data-script={targetFontBucket}
+              >
+                {summary.target.specimen}
+              </p>
+              <p className="inspector-specimen-gloss">{summary.target.specimenGloss}</p>
             </div>
 
-            <div className="inspector-block">
-              <span className="inspector-label">Segmenter pipeline</span>
-              <span className="inspector-segmenter-pill">{summary.segmenter}</span>
-              <p className="inspector-copy">{summary.segmenterReason}</p>
-            </div>
-
-            <div className="inspector-block">
-              <span className="inspector-label">Active reading aids</span>
+            <div className="inspector-row">
+              <div className="inspector-row-head">
+                <span className="inspector-label">Reading aids</span>
+                {hasDualAids && (
+                  <span className="inspector-dual-badge">Dual aids active</span>
+                )}
+              </div>
               <div className="inspector-aid-list">
                 {summary.activeAids.map((aid) => (
                   <span key={`${aid.fromLang}-${aid.id}`} className="atlas-tag atlas-tag-aid">
-                    {aid.label} ({LANGUAGE_PROFILES[aid.fromLang].name})
+                    {aid.label} · {LANGUAGE_PROFILES[aid.fromLang].name}
                   </span>
                 ))}
               </div>
               {hasDualAids && (
-                <p className="inspector-dual-note">
-                  Dual-aid pair: both {summary.base.name} ({summary.base.aid.label}) and{' '}
-                  {summary.target.name} ({summary.target.aid.label}) activate together inside the
-                  same paragraph.
+                <p className="inspector-subtle-note">
+                  Both {summary.base.aid.label} and {summary.target.aid.label} stay available
+                  together in the same paragraph.
                 </p>
               )}
             </div>
 
-            <div className="inspector-block">
-              <span className="inspector-label">{summary.target.name} target profile</span>
-              <dl className="inspector-dl">
-                <div className="inspector-dl-row">
-                  <dt>Segmentation</dt>
-                  <dd>{summary.target.segmentationNote}</dd>
-                </div>
-                <div className="inspector-dl-row">
-                  <dt>Lemmatization</dt>
-                  <dd>{summary.target.morphologyNote}</dd>
-                </div>
-                <div className="inspector-dl-row">
-                  <dt>Grammar headings</dt>
-                  <dd>
-                    <span
-                      className="inspector-headings-list"
-                      lang={summary.target.code}
-                      dir={summary.target.direction}
-                    >
-                      {summary.target.explainHeadings.map((heading) => (
-                        <span key={heading} className="atlas-tag">
-                          {heading}
-                        </span>
-                      ))}
-                    </span>
-                  </dd>
-                </div>
-              </dl>
+            <div className="inspector-row">
+              <span className="inspector-label">
+                How Diglota handles {summary.target.name}
+              </span>
+              <p className="inspector-copy">
+                {summary.target.segmentationNote} {summary.target.morphologyNote}
+              </p>
+              <div className="inspector-pipeline-meta">
+                <span className="inspector-pipeline-pill">{summary.segmenter}</span>
+                <span className="inspector-pipeline-reason">{summary.segmenterReason}</span>
+              </div>
             </div>
 
-            <div className="inspector-block">
-              <span className="inspector-label">Offline readiness</span>
-              <div className="inspector-readiness">
-                <div className="inspector-readiness-item">
+            <div className="inspector-row">
+              <span className="inspector-label">Ready offline</span>
+              <div className="inspector-chips">
+                <span className="inspector-chip">
                   <span className="inspector-dot" aria-hidden="true" />
-                  <span>Prebuilt SQLite lexicon ready</span>
-                </div>
-                <div className="inspector-readiness-item">
+                  Offline lexicon
+                </span>
+                <span className="inspector-chip">{summary.target.scale} scale</span>
+                <span className="inspector-chip">
                   <span
                     className={`inspector-dot${summary.hasBundledStarter ? '' : ' inspector-dot-neutral'}`}
                     aria-hidden="true"
                   />
-                  <span>
-                    {summary.hasBundledStarter
-                      ? 'Bundled starter lessons included'
-                      : 'Composed on demand from local articles or URLs'}
-                  </span>
-                </div>
+                  {summary.hasBundledStarter ? 'Starter stories included' : 'Weave any article'}
+                </span>
               </div>
             </div>
 
-            {summary.showcasePairId && (
+            {summary.showcasePairId ? (
               <div className="inspector-cta-wrap">
                 <button
                   type="button"
@@ -521,6 +535,10 @@ export default function LanguageAtlas(): JSX.Element {
                   Open in reading studio
                 </button>
               </div>
+            ) : (
+              <p className="inspector-desktop-note">
+                Ready in the desktop app across all 110 directed language pairs.
+              </p>
             )}
           </motion.div>
         </aside>

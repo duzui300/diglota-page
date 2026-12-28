@@ -33,9 +33,9 @@ export const LANGUAGE_PROFILES: Readonly<Record<LangCode, LanguageProfileSpec>> 
     specimen: 'The neighborhood wakes before nine',
     specimenGloss: 'Broad IPA reveals stress and vowel reduction',
     segmentationNote:
-      'Whitespace-delimited Latin tokens with apostrophe contractions kept intact; paired with other Latin languages via Viterbi HMM.',
+      "Keeps contractions like won't and I'll intact and reads sentence context when woven alongside other Latin languages.",
     morphologyNote:
-      'Irregular verb table plus suffix stripping for -ing, -ed, -ies, and plural -s while guarding short stems and consonant doubling.',
+      'Links irregular verbs and inflections like went, running, and stories cleanly back to their dictionary roots.',
     explainHeadings: ['Means', 'Grammar', 'Watch out'],
     ttsRate: 1.0,
   },
@@ -57,9 +57,9 @@ export const LANGUAGE_PROFILES: Readonly<Record<LangCode, LanguageProfileSpec>> 
     specimen: 'Mientras el barrio despierta en la calle',
     specimenGloss: 'While the neighborhood wakes up on the street',
     segmentationNote:
-      'Accent-preserving Latin tokenization with inverted ¿/¡ punctuation attached; Viterbi HMM separates Spanish from same-script bases.',
+      'Preserves Spanish accents and inverted punctuation while reading sentence context to separate Spanish from other Latin prose.',
     morphologyNote:
-      'Strips enclitic pronouns (-se, -lo, -nos) before verb inflection matching, with diphthong and irregular stem tables (despierta -> despertar).',
+      'Recognizes attached pronouns and stem-changing verbs like despierta and dármelo so every inflection links to its root.',
     explainHeadings: ['Significado', 'Gramática', 'Cuidado'],
     ttsRate: 0.92,
   },
@@ -81,9 +81,9 @@ export const LANGUAGE_PROFILES: Readonly<Record<LangCode, LanguageProfileSpec>> 
     specimen: "L'atelier ouvre tôt près du canal",
     specimenGloss: 'The workshop opens early near the canal',
     segmentationNote:
-      'Splits elided proclitics (l\', d\', qu\', jusqu\') cleanly from stems while keeping hyphenated compounds readable across HMM spans.',
+      "Splits elided prefixes like l' and d' cleanly from the word behind them while keeping hyphenated phrases readable.",
     morphologyNote:
-      'Proclitic stripping precedes irregular verb and participle lookup (pris -> prendre, ouvert -> ouvrir) and conditional/imperfect suffix folding.',
+      'Traces irregular participles and conjugated stems like pris and ouvert straight back to their dictionary verbs.',
     explainHeadings: ['Sens', 'Grammaire', 'Attention'],
     ttsRate: 0.94,
   },
@@ -105,9 +105,9 @@ export const LANGUAGE_PROFILES: Readonly<Record<LangCode, LanguageProfileSpec>> 
     specimen: 'Die Eckbäckerei duftet nach frischem Brot',
     specimenGloss: 'The corner bakery smells of fresh bread',
     segmentationNote:
-      'Preserves umlauts, ß, and capitalized nouns as HMM emission cues when separating German spans from English or Romance bases.',
+      'Uses umlauts, ß, and capitalized nouns as natural cues to separate German phrases cleanly from English or Romance text.',
     morphologyNote:
-      'Maps ablaut and umlaut irregulars (Häuser -> Haus, sprach -> sprechen) and strips case/verb endings (-enden, -ern, -en, -te) with min-stem guards.',
+      'Maps umlaut plurals, strong verbs, and case endings like Häuser and sprach cleanly back to their base lemmas.',
     explainHeadings: ['Bedeutung', 'Grammatik', 'Achtung'],
     ttsRate: 0.94,
   },
@@ -129,9 +129,9 @@ export const LANGUAGE_PROFILES: Readonly<Record<LangCode, LanguageProfileSpec>> 
     specimen: "Nell'aria fresca del mattino in piazza",
     specimenGloss: 'In the cool morning air on the square',
     segmentationNote:
-      'Recognizes apostrophe proclitics (dell\', nell\', quell\') and vowel-final rhythm features inside the SameScriptHMMSegmenter.',
+      "Separates elided forms like dell' and nell' cleanly while following Italian phrasing inside mixed Latin prose.",
     morphologyNote:
-      'Strips elided prepositions and stacked enclitics (glielo, gliene, -ci) before regular -are/-ere/-ire endings and irregular participle lookup.',
+      'Unpacks stacked pronouns like glielo alongside regular and irregular verb endings so every form resolves to its root.',
     explainHeadings: ['Significato', 'Grammatica', 'Attenzione'],
     ttsRate: 0.95,
   },
@@ -153,9 +153,9 @@ export const LANGUAGE_PROFILES: Readonly<Record<LangCode, LanguageProfileSpec>> 
     specimen: 'Pão quente e café na esquina cedo',
     specimenGloss: 'Warm bread and coffee at the corner early',
     segmentationNote:
-      'Keeps nasal diacritics (ã, õ, ç) and hyphenated enclitics (-se, -lhe, -nos) unified as single tokens for clean span boundaries.',
+      'Keeps nasal accents and hyphenated pronouns like -se and -lhe unified as natural phrases within mixed prose.',
     morphologyNote:
-      'Strips hyphenated clitics before normalizing -ões/-ães/-ais plurals and post-suffix orthographic pairs (qu -> c, gu -> g).',
+      'Connects irregular plurals and conjugated forms like pães and fazemos directly to their dictionary entries.',
     explainHeadings: ['Significado', 'Gramática', 'Atenção'],
     ttsRate: 0.94,
   },
@@ -177,9 +177,9 @@ export const LANGUAGE_PROFILES: Readonly<Record<LangCode, LanguageProfileSpec>> 
     specimen: 'Утром пекарня пахнет тёплым хлебом',
     specimenGloss: 'In the morning the bakery smells of warm bread',
     segmentationNote:
-      'Disjoint Cyrillic Unicode block triggers CrossScriptSegmenter with every other language in the 11-language matrix.',
+      'Distinct Cyrillic lettering lets Russian phrases stand cleanly apart from every other language in the atlas.',
     morphologyNote:
-      'Normalizes ё -> е before checking suppletive paradigms (люди -> человек, дети -> ребёнок) and stripping case, reflexive (-ся/-сь), and participle endings.',
+      'Links case endings, reflexive verbs, and irregular plurals like люди and дети back to their dictionary roots.',
     explainHeadings: ['Значение', 'Грамматика', 'Обратите внимание'],
     ttsRate: 0.94,
   },
@@ -201,9 +201,9 @@ export const LANGUAGE_PROFILES: Readonly<Record<LangCode, LanguageProfileSpec>> 
     specimen: 'الشَّارِع الْهَادِئ عِنْدَ الْمَخْبَز',
     specimenGloss: 'The quiet street by the bakery',
     segmentationNote:
-      'Keeps combining harakat (U+064B–U+065F) attached to base letters inside bidi-isolated RTL spans so vocalized words stay single tokens.',
+      'Keeps right-to-left cursive letters connected while toggling vowel marks (Tashkeel) cleanly over each word.',
     morphologyNote:
-      'Folds alef/taa marbuta variants, preserves invariant الـ words (الذي، الله), and strips longest-first proclitics (وبالـ، والـ، الـ) and pronominal suffixes.',
+      'Recognizes attached prefixes like al- and wa- alongside suffixes while leaving invariant words untouched.',
     explainHeadings: ['المعنى', 'القواعد', 'انتبه'],
     ttsRate: 0.92,
   },
@@ -225,9 +225,9 @@ export const LANGUAGE_PROFILES: Readonly<Record<LangCode, LanguageProfileSpec>> 
     specimen: '运河旁的茶馆冒着热茶香',
     specimenGloss: 'The teahouse by the canal steams with hot tea',
     segmentationNote:
-      'Unspaced Han runs are segmented with bidirectional maximum matching (FMM/BMM) backed by bundled SQLite lexicons; pairs with ja via HanOverlapSegmenter.',
+      'Segments unspaced Chinese sentences into natural compounds and pairs Pinyin tones directly above each word.',
     morphologyNote:
-      'Lexicon-first compound matching strips trailing aspect/plural particles (了、着、过、们) only when the head compound exists in the lexicon.',
+      'Matches full compounds first and separates aspect particles like 了, 着, and 过 without breaking the core word.',
     explainHeadings: ['意思', '语法', '注意'],
     ttsRate: 0.95,
   },
@@ -249,9 +249,9 @@ export const LANGUAGE_PROFILES: Readonly<Record<LangCode, LanguageProfileSpec>> 
     specimen: '静かな朝に温かいパンを買う',
     specimenGloss: 'Buying warm bread on a quiet morning',
     segmentationNote:
-      'Separates kanji+okurigana stems from standalone particles (は・を・に・が) while keeping voiced て-forms intact; hiragana runs use bidirectional FMM/BMM.',
+      'Finds word boundaries without spaces and splits kanji from okurigana so Furigana sits cleanly over kanji only.',
     morphologyNote:
-      'Splits kanji stems from okurigana for per-character furigana ruby ({温|あたた}かい) and normalizes polite/te-form/past conjugations to dictionary lemmas.',
+      'Separates particles cleanly and traces polite, past, and te-form conjugations straight back to dictionary verbs.',
     explainHeadings: ['意味', '文法', '注意点'],
     ttsRate: 0.95,
   },
@@ -273,9 +273,9 @@ export const LANGUAGE_PROFILES: Readonly<Record<LangCode, LanguageProfileSpec>> 
     specimen: '아침 시장의 천막이 펼쳐진다',
     specimenGloss: 'The morning market awnings unfold',
     segmentationNote:
-      'Disjoint Hangul syllable block triggers CrossScriptSegmenter against every other script, enabling simultaneous base Furigana + target Hanja in ja-ko.',
+      'Distinct Hangul syllables weave cleanly beside any script, including paired Furigana and Hanja alongside Japanese.',
     morphologyNote:
-      'Resolves ㄷ/ㅂ/르/ㅎ/ㅅ irregular verb paradigms (걸어요 -> 걷, 추운 -> 춥) and strips longest-first verb endings before noun particles.',
+      'Resolves irregular verb stems like 걸어요 and 추운 and separates noun particles cleanly from each root word.',
     explainHeadings: ['의미', '문법', '주의'],
     ttsRate: 0.92,
   },

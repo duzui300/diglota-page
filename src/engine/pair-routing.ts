@@ -49,13 +49,13 @@ export function routePairSegmenter(
   if (isHanOverlap) {
     segmenter = 'HanOverlapSegmenter';
     segmenterReason =
-      'Chinese and Japanese share Unicode Han ideographs, so runs cannot split by script block alone; kana context, compound lexicons, and sentence priors separate base and target spans.';
+      'Chinese and Japanese share thousands of characters, so Diglota uses kana context and compound dictionaries to keep each language distinct.';
   } else if (base.script !== target.script) {
     segmenter = 'CrossScriptSegmenter';
-    segmenterReason = `${base.name} (${base.script}) and ${target.name} (${target.script}) occupy disjoint Unicode script ranges, enabling deterministic script-boundary segmentation with punctuation attachment.`;
+    segmenterReason = `Distinct writing systems let Diglota separate ${base.name} and ${target.name} phrases cleanly while preserving punctuation and text direction.`;
   } else {
     segmenter = 'SameScriptHMMSegmenter';
-    segmenterReason = `Both ${base.name} and ${target.name} share the ${base.script} script, so Diglota runs a Viterbi HMM with stop-word anchors, character n-gram emissions, and span-transition smoothing.`;
+    segmenterReason = `Both ${base.name} and ${target.name} share the Latin alphabet, so Diglota reads surrounding sentence context to separate lookalike words cleanly.`;
   }
 
   const activeAids: Array<{
