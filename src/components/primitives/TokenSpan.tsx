@@ -18,7 +18,7 @@ export interface TokenSpanProps {
   readonly effectiveStage?: MasteryStage;
   readonly isSelected: boolean;
   readonly isPeeked: boolean;
-  readonly onSelectWord?: (wordId: string) => void;
+  readonly onSelectWord?: (wordId: string, anchorEl: HTMLElement) => void;
   readonly onPeekChange?: (wordId: string, open: boolean) => void;
 }
 
@@ -168,8 +168,9 @@ export function TokenSpan({
       <button
         type="button"
         className={targetClass}
+        data-word-id={token.id}
         aria-pressed={isSelected}
-        onClick={() => onSelectWord?.(token.id)}
+        onClick={(event) => onSelectWord?.(token.id, event.currentTarget)}
       >
         <bdi
           className="dg-tok-bdi"
