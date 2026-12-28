@@ -8,6 +8,8 @@ import HeroWeaveStage from '../components/islands/HeroWeaveStage';
 import ReadingStudio from '../components/islands/ReadingStudio';
 import LanguageAtlas from '../components/islands/LanguageAtlas';
 
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+
 const SCRIPT_RIBBON = [
   { code: 'es', label: 'Español', script: 'default', dir: 'ltr' },
   { code: 'zh', label: '中文', script: 'cjk', dir: 'ltr' },
@@ -169,8 +171,8 @@ const SCRIPT_RIBBON = [
   <footer class="site-footer">
     <div class="site-footer-inner">
       <div class="footer-brand">
-        <img class="brand-word brand-for-light" src="/brand/diglota-wordmark.svg" alt="Diglota" width="54" height="18" />
-        <img class="brand-word brand-for-dark" src="/brand/diglota-wordmark-night.svg" alt="Diglota" width="54" height="18" />
+        <img class="brand-word brand-for-light" src={`${base}/brand/diglota-wordmark.svg`} alt="Diglota" width="54" height="18" />
+        <img class="brand-word brand-for-dark" src={`${base}/brand/diglota-wordmark-night.svg`} alt="Diglota" width="54" height="18" />
         <span>Released under GNU AGPL-3.0</span>
       </div>
       <div class="footer-links">
