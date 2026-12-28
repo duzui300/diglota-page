@@ -38,9 +38,49 @@ export type SegmenterKind =
 
 export type StudioPairId = 'en-zh' | 'en-ja' | 'ja-ko' | 'en-ar' | 'en-es';
 
-export type WeaveStageId = 'word' | 'phrase' | 'sentence' | 'immersion';
-
 export type SentenceActionKind = 'listen' | 'translate' | 'explain';
+
+export type WeaveGrain = 'chunk' | 'sentence';
+
+export type WeaveLevelId = 'auto' | 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
+
+export type WeaveAmountPresetId = 'light' | 'balanced' | 'strong' | 'immersion';
+
+export type WeaveBandId = 'light' | 'balanced' | 'strong' | 'immersion';
+
+export type WeaveDifficultyTier = 'intro' | 'mid' | 'advanced';
+
+export interface WeaveLevelSpec {
+  readonly id: WeaveLevelId;
+  readonly label: string;
+  readonly sublabel: string;
+  readonly suggestedRatio: number;
+  readonly tier: WeaveDifficultyTier;
+  readonly glossHint: string;
+}
+
+export interface WeaveAmountPreset {
+  readonly id: WeaveAmountPresetId;
+  readonly label: string;
+  readonly ratio: number;
+  readonly blurb: string;
+}
+
+export interface WeaveGrainSpec {
+  readonly id: WeaveGrain;
+  readonly label: string;
+  readonly blurb: string;
+  readonly exampleIn: string;
+  readonly exampleOut: string;
+}
+
+export interface WeavePassageVariant {
+  readonly grain: WeaveGrain;
+  readonly band: WeaveBandId;
+  readonly tier: WeaveDifficultyTier;
+  readonly actualPct: number;
+  readonly sentences: ReadonlyArray<ReadonlyArray<WordToken>>;
+}
 
 export interface RubySegment {
   readonly base: string;
@@ -96,17 +136,18 @@ export interface WordLookupEntry {
   readonly lemma: string;
   readonly pos: string;
   readonly displayForm?: string;
+  readonly sourceLabel: string;
   readonly reading?: string;
   readonly hanja?: string;
   readonly ipa?: string;
+  readonly pronunciationNote?: string;
   readonly gloss: string;
   readonly sense: string;
-  readonly morphologyRule: string;
-  readonly source: 'offline-lexicon' | 'morphology' | 'local-llm';
-  readonly fsrsIntervalDays: number;
-  readonly fsrsRetrievability: number;
+  readonly note?: string;
   readonly example: string;
   readonly exampleBase: string;
+  readonly related?: ReadonlyArray<string>;
+  readonly fullEntry?: string;
 }
 
 export interface WordToken {
@@ -157,31 +198,54 @@ export interface AidControlConfig {
   readonly modes: ReadonlyArray<AidMode>;
 }
 
+export interface FocusVocabItem {
+  readonly id: string;
+  readonly tokenId: string;
+  readonly term: string;
+  readonly reading?: string;
+  readonly hanja?: string;
+  readonly gloss: string;
+  readonly defaultSaved?: boolean;
+}
+
+export interface RecycledVocabItem {
+  readonly term: string;
+  readonly gloss: string;
+  readonly contextSentence: string;
+}
+
+export interface LessonGrammarNote {
+  readonly title: string;
+  readonly example: string;
+  readonly explanation: string;
+}
+
 export interface StudioPairFixture {
   readonly pairId: StudioPairId;
   readonly label: string;
   readonly nativeTitle: string;
   readonly baseLang: LangCode;
   readonly targetLang: LangCode;
+  readonly baseName: string;
+  readonly targetName: string;
   readonly targetDir: 'ltr' | 'rtl';
   readonly scaleBadge: string;
   readonly segmenter: SegmenterKind;
   readonly highlightNote: string;
   readonly sourceLesson: string;
+  readonly wordCount: number;
+  readonly targetPct: number;
+  readonly coveragePct: number;
+  readonly coverageSummary: string;
+  readonly newToYou: ReadonlyArray<string>;
   readonly availableAids: ReadonlyArray<AidControlConfig>;
   readonly sentences: ReadonlyArray<SentenceUnit>;
+  readonly paragraphs: ReadonlyArray<ReadonlyArray<string>>;
+  readonly focusVocab: ReadonlyArray<FocusVocabItem>;
+  readonly recycledVocab: ReadonlyArray<RecycledVocabItem>;
+  readonly grammarNotes: ReadonlyArray<LessonGrammarNote>;
   readonly defaultWordId: string;
   readonly defaultSentenceId: string;
-}
-
-export interface WeaveStageFixture {
-  readonly id: WeaveStageId;
-  readonly label: string;
-  readonly targetSharePct: number;
-  readonly shelfLabel: string;
-  readonly summary: string;
-  readonly cognitiveNote: string;
-  readonly tokens: ReadonlyArray<WordToken>;
 }
 
 export interface LanguageProfileSpec {
@@ -222,18 +286,29 @@ export interface PairRouteSummary {
   readonly showcasePairId?: StudioPairId;
 }
 
+export type PopoverMode =
+  | { readonly kind: 'closed' }
+  | { readonly kind: 'word'; readonly wordId: string; readonly showFullEntry: boolean }
+  | {
+      readonly kind: 'sentence';
+      readonly sentenceId: string;
+      readonly action: 'translate' | 'explain';
+    };
+
 export interface StudioState {
   readonly pairId: StudioPairId;
   readonly readingMode: ReadingMode;
   readonly glossMode: GlossMode;
   readonly aidModes: Partial<Record<AidId, AidMode>>;
-  readonly inspectLevel: 'word' | 'sentence';
-  readonly activeWordId: string | null;
+  readonly fontSizeStep: number;
+  readonly popover: PopoverMode;
+  readonly selectedSentenceId: string | null;
+  readonly playerOpen: boolean;
   readonly activeSentenceId: string;
-  readonly sentenceAction: SentenceActionKind;
+  readonly playbackRateIndex: number;
   readonly audioTargetOnly: boolean;
   readonly translationReversed: boolean;
-  readonly savedWordStages: Readonly<Record<string, MasteryStage>>;
+  readonly savedWordIds: ReadonlyArray<string>;
   readonly peekedWordIds: ReadonlyArray<string>;
 }
 
@@ -242,19 +317,20 @@ export type StudioAction =
   | { readonly type: 'SET_READING_MODE'; readonly mode: ReadingMode }
   | { readonly type: 'SET_GLOSS_MODE'; readonly mode: GlossMode }
   | { readonly type: 'SET_AID_MODE'; readonly aidId: AidId; readonly mode: AidMode }
-  | { readonly type: 'SELECT_WORD'; readonly wordId: string }
+  | { readonly type: 'STEP_FONT_SIZE'; readonly delta: -1 | 1 }
+  | { readonly type: 'OPEN_WORD_POPOVER'; readonly wordId: string }
+  | { readonly type: 'TOGGLE_FULL_ENTRY' }
+  | { readonly type: 'SELECT_SENTENCE_BAR'; readonly sentenceId: string | null }
   | {
-      readonly type: 'SELECT_SENTENCE';
+      readonly type: 'OPEN_SENTENCE_POPOVER';
       readonly sentenceId: string;
-      readonly action?: SentenceActionKind;
+      readonly action: 'translate' | 'explain';
     }
-  | { readonly type: 'SET_INSPECT_LEVEL'; readonly level: 'word' | 'sentence' }
-  | { readonly type: 'SET_SENTENCE_ACTION'; readonly action: SentenceActionKind }
+  | { readonly type: 'CLOSE_POPOVER' }
+  | { readonly type: 'SET_PLAYER_OPEN'; readonly open: boolean; readonly sentenceId?: string }
+  | { readonly type: 'SET_ACTIVE_SENTENCE'; readonly sentenceId: string }
+  | { readonly type: 'CYCLE_PLAYBACK_RATE' }
   | { readonly type: 'TOGGLE_AUDIO_TARGET_ONLY' }
   | { readonly type: 'SWAP_TRANSLATION_DIRECTION' }
-  | {
-      readonly type: 'CYCLE_SAVE_WORD';
-      readonly wordId: string;
-      readonly currentStage: MasteryStage;
-    }
+  | { readonly type: 'TOGGLE_SAVE_WORD'; readonly wordId: string }
   | { readonly type: 'SET_PEEK'; readonly wordId: string; readonly open: boolean };

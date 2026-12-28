@@ -3,19 +3,15 @@ import { findSentenceForWord } from './selectors';
 import type {
   AidId,
   AidMode,
-  MasteryStage,
   StudioAction,
   StudioPairId,
   StudioState,
 } from './types';
 
-const NEXT_MASTERY_STAGE: Readonly<Record<MasteryStage, MasteryStage>> = {
-  new: 'learning',
-  learning: 'young',
-  young: 'mature',
-  mature: 'new',
-  due: 'young',
-};
+export const PLAYBACK_RATE_STEPS = [0.6, 0.75, 0.9, 1.0, 1.2, 1.5] as const;
+
+const MIN_FONT_SIZE_STEP = -2;
+const MAX_FONT_SIZE_STEP = 3;
 
 function buildDefaultAidModes(
   pairId: StudioPairId,
@@ -28,6 +24,13 @@ function buildDefaultAidModes(
   return modes;
 }
 
+function buildDefaultSavedWordIds(pairId: StudioPairId): ReadonlyArray<string> {
+  const fixture = STUDIO_FIXTURES[pairId];
+  return fixture.focusVocab
+    .filter((item) => item.defaultSaved)
+    .map((item) => item.tokenId);
+}
+
 export function createInitialStudioState(
   pairId: StudioPairId = 'en-es',
 ): StudioState {
@@ -37,13 +40,15 @@ export function createInitialStudioState(
     readingMode: 'diglot',
     glossMode: 'adaptive',
     aidModes: buildDefaultAidModes(pairId),
-    inspectLevel: 'word',
-    activeWordId: fixture.defaultWordId,
+    fontSizeStep: 0,
+    popover: { kind: 'closed' },
+    selectedSentenceId: null,
+    playerOpen: false,
     activeSentenceId: fixture.defaultSentenceId,
-    sentenceAction: 'explain',
+    playbackRateIndex: 3,
     audioTargetOnly: false,
     translationReversed: false,
-    savedWordStages: {},
+    savedWordIds: buildDefaultSavedWordIds(pairId),
     peekedWordIds: [],
   };
 }
@@ -59,10 +64,13 @@ export function studioReducer(
         ...state,
         pairId: action.pairId,
         aidModes: buildDefaultAidModes(action.pairId),
-        activeWordId: fixture.defaultWordId,
+        popover: { kind: 'closed' },
+        selectedSentenceId: null,
+        playerOpen: false,
         activeSentenceId: fixture.defaultSentenceId,
-        peekedWordIds: [],
         translationReversed: false,
+        savedWordIds: buildDefaultSavedWordIds(action.pairId),
+        peekedWordIds: [],
       };
     }
 
@@ -87,35 +95,90 @@ export function studioReducer(
         },
       };
 
-    case 'SELECT_WORD': {
+    case 'STEP_FONT_SIZE': {
+      const nextStep = Math.max(
+        MIN_FONT_SIZE_STEP,
+        Math.min(MAX_FONT_SIZE_STEP, state.fontSizeStep + action.delta),
+      );
+      if (nextStep === state.fontSizeStep) {
+        return state;
+      }
+      return {
+        ...state,
+        fontSizeStep: nextStep,
+      };
+    }
+
+    case 'OPEN_WORD_POPOVER': {
       const fixture = STUDIO_FIXTURES[state.pairId];
       const owningSentence = findSentenceForWord(fixture, action.wordId);
       return {
         ...state,
-        activeWordId: action.wordId,
+        popover: { kind: 'word', wordId: action.wordId, showFullEntry: false },
+        selectedSentenceId: null,
         activeSentenceId: owningSentence ? owningSentence.id : state.activeSentenceId,
-        inspectLevel: 'word',
       };
     }
 
-    case 'SELECT_SENTENCE':
+    case 'TOGGLE_FULL_ENTRY': {
+      if (state.popover.kind !== 'word') {
+        return state;
+      }
+      return {
+        ...state,
+        popover: {
+          ...state.popover,
+          showFullEntry: !state.popover.showFullEntry,
+        },
+      };
+    }
+
+    case 'SELECT_SENTENCE_BAR':
+      return {
+        ...state,
+        selectedSentenceId: action.sentenceId,
+        activeSentenceId: action.sentenceId ?? state.activeSentenceId,
+        popover: action.sentenceId ? { kind: 'closed' } : state.popover,
+      };
+
+    case 'OPEN_SENTENCE_POPOVER':
+      return {
+        ...state,
+        popover: {
+          kind: 'sentence',
+          sentenceId: action.sentenceId,
+          action: action.action,
+        },
+        selectedSentenceId: null,
+        activeSentenceId: action.sentenceId,
+      };
+
+    case 'CLOSE_POPOVER':
+      if (state.popover.kind === 'closed') {
+        return state;
+      }
+      return {
+        ...state,
+        popover: { kind: 'closed' },
+      };
+
+    case 'SET_PLAYER_OPEN':
+      return {
+        ...state,
+        playerOpen: action.open,
+        activeSentenceId: action.sentenceId ?? state.activeSentenceId,
+      };
+
+    case 'SET_ACTIVE_SENTENCE':
       return {
         ...state,
         activeSentenceId: action.sentenceId,
-        inspectLevel: 'sentence',
-        sentenceAction: action.action ?? state.sentenceAction,
       };
 
-    case 'SET_INSPECT_LEVEL':
+    case 'CYCLE_PLAYBACK_RATE':
       return {
         ...state,
-        inspectLevel: action.level,
-      };
-
-    case 'SET_SENTENCE_ACTION':
-      return {
-        ...state,
-        sentenceAction: action.action,
+        playbackRateIndex: (state.playbackRateIndex + 1) % PLAYBACK_RATE_STEPS.length,
       };
 
     case 'TOGGLE_AUDIO_TARGET_ONLY':
@@ -130,14 +193,13 @@ export function studioReducer(
         translationReversed: !state.translationReversed,
       };
 
-    case 'CYCLE_SAVE_WORD': {
-      const nextStage = NEXT_MASTERY_STAGE[action.currentStage];
+    case 'TOGGLE_SAVE_WORD': {
+      const exists = state.savedWordIds.includes(action.wordId);
       return {
         ...state,
-        savedWordStages: {
-          ...state.savedWordStages,
-          [action.wordId]: nextStage,
-        },
+        savedWordIds: exists
+          ? state.savedWordIds.filter((id) => id !== action.wordId)
+          : [...state.savedWordIds, action.wordId],
       };
     }
 

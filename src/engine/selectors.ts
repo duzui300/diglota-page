@@ -7,9 +7,16 @@ import type {
 
 export function getEffectiveStage(
   token: WordToken,
-  savedWordStages: Readonly<Record<string, MasteryStage>>,
+  savedWordIds: ReadonlyArray<string>,
 ): MasteryStage | undefined {
-  return savedWordStages[token.id] ?? token.stage;
+  const isSaved = savedWordIds.includes(token.id);
+  if (!token.stage) {
+    return isSaved ? 'learning' : undefined;
+  }
+  if (token.stage === 'new' && isSaved) {
+    return 'learning';
+  }
+  return token.stage;
 }
 
 export function findTokenById(

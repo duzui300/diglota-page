@@ -41,12 +41,21 @@ const [
 ]);
 
 const { resolveAid, resolveGlossVisible } = aidResolver;
-const { createInitialStudioState, studioReducer } = reducerMod;
-const { getEffectiveStage, findTokenById, findSentenceById } = selectorsMod;
+const { PLAYBACK_RATE_STEPS, createInitialStudioState, studioReducer } = reducerMod;
+const { getEffectiveStage, findTokenById, findSentenceById, findSentenceForWord } = selectorsMod;
 const { BUNDLED_STARTER_PAIRS, routePairSegmenter } = pairRoutingMod;
 const { LANGUAGE_ORDER, LANGUAGE_PROFILES } = profilesMod;
 const { STUDIO_PAIR_ORDER, STUDIO_FIXTURES } = fixturesMod;
-const { WEAVE_SPECTRUM } = weaveMod;
+const {
+  WEAVE_MIN_RATIO,
+  WEAVE_MAX_RATIO,
+  WEAVE_LEVELS,
+  WEAVE_AMOUNT_PRESETS,
+  WEAVE_GRAINS,
+  ratioToBand,
+  selectWeavePassage,
+  describeWeave,
+} = weaveMod;
 
 test('resolveAid handles ruby adaptive vs all vs off and preserves okurigana split', () => {
   const furiganaAid = {
@@ -153,68 +162,250 @@ test('resolveGlossVisible follows readingMode, glossMode, mastery stage, and pee
   assert.equal(resolveGlossVisible('wakes up', 'adaptive', 'fade', 'mature', true), 'visible');
 });
 
-test('studioReducer manages pair switches, word vs sentence inspect, peeks, and mastery cycling', () => {
+test('3-dial weave controls keep grain, ratio band, and level strictly independent', () => {
+  assert.equal(WEAVE_MIN_RATIO, 15);
+  assert.equal(WEAVE_MAX_RATIO, 75);
+  assert.deepEqual(
+    WEAVE_LEVELS.map((l) => [l.id, l.suggestedRatio, l.tier]),
+    [
+      ['auto', 38, 'mid'],
+      ['A1', 22, 'intro'],
+      ['A2', 30, 'intro'],
+      ['B1', 40, 'mid'],
+      ['B2', 50, 'mid'],
+      ['C1', 60, 'advanced'],
+      ['C2', 68, 'advanced'],
+    ],
+  );
+  assert.deepEqual(
+    WEAVE_AMOUNT_PRESETS.map((p) => [p.id, p.ratio]),
+    [
+      ['light', 22],
+      ['balanced', 38],
+      ['strong', 52],
+      ['immersion', 68],
+    ],
+  );
+  assert.deepEqual(
+    WEAVE_GRAINS.map((g) => g.id),
+    ['chunk', 'sentence'],
+  );
+
+  assert.equal(ratioToBand(15), 'light');
+  assert.equal(ratioToBand(29), 'light');
+  assert.equal(ratioToBand(30), 'balanced');
+  assert.equal(ratioToBand(45), 'balanced');
+  assert.equal(ratioToBand(46), 'strong');
+  assert.equal(ratioToBand(59), 'strong');
+  assert.equal(ratioToBand(60), 'immersion');
+  assert.equal(ratioToBand(75), 'immersion');
+
+  const sampleRatios = [22, 38, 52, 68];
+  const sampleLevels = ['A1', 'B1', 'C1'];
+
+  for (const ratio of sampleRatios) {
+    for (const level of sampleLevels) {
+      const sentenceVariant = selectWeavePassage('sentence', ratio, level);
+      assert.equal(sentenceVariant.grain, 'sentence');
+      assert.equal(sentenceVariant.sentences.length, 4);
+
+      let hasBaseOnlySentence = false;
+      let hasTargetOnlySentence = false;
+      for (const sentence of sentenceVariant.sentences) {
+        const hasBase = sentence.some((t) => t.role === 'base');
+        const hasTarget = sentence.some((t) => t.role === 'target');
+        assert.equal(
+          hasBase && hasTarget,
+          false,
+          `sentence grain (${ratio}%, ${level}) must never mix base and target in one sentence`,
+        );
+        if (hasBase) hasBaseOnlySentence = true;
+        if (hasTarget) hasTargetOnlySentence = true;
+        for (const token of sentence.filter((t) => t.role === 'target')) {
+          assert.ok(token.gloss, `${token.id} has gloss`);
+          assert.ok(token.stage, `${token.id} has stage`);
+          assert.ok(token.aid, `${token.id} has aid`);
+          assert.ok(token.lookup && token.lookup.sourceLabel, `${token.id} has lookup`);
+        }
+      }
+      assert.ok(hasBaseOnlySentence, `sentence grain (${ratio}%, ${level}) has English sentence`);
+      assert.ok(hasTargetOnlySentence, `sentence grain (${ratio}%, ${level}) has Spanish sentence`);
+
+      const chunkVariant = selectWeavePassage('chunk', ratio, level);
+      assert.equal(chunkVariant.grain, 'chunk');
+      assert.equal(chunkVariant.sentences.length, 3);
+      const hasMixedSentence = chunkVariant.sentences.some(
+        (s) => s.some((t) => t.role === 'base') && s.some((t) => t.role === 'target'),
+      );
+      assert.ok(hasMixedSentence, `chunk grain (${ratio}%, ${level}) mixes within sentences`);
+      for (const sentence of chunkVariant.sentences) {
+        for (const token of sentence.filter((t) => t.role === 'target')) {
+          assert.ok(token.gloss, `${token.id} has gloss`);
+          assert.ok(token.stage, `${token.id} has stage`);
+          assert.ok(token.aid, `${token.id} has aid`);
+          assert.ok(token.lookup && token.lookup.sourceLabel, `${token.id} has lookup`);
+        }
+      }
+    }
+  }
+
+  const flattenTargetText = (variant) =>
+    variant.sentences
+      .flat()
+      .filter((t) => t.role === 'target')
+      .map((t) => t.text)
+      .join(' | ');
+
+  const chunkIntro = selectWeavePassage('chunk', 38, 'A1');
+  const chunkMid = selectWeavePassage('chunk', 38, 'B1');
+  const chunkAdv = selectWeavePassage('chunk', 38, 'C1');
+  assert.notEqual(flattenTargetText(chunkIntro), flattenTargetText(chunkMid));
+  assert.notEqual(flattenTargetText(chunkMid), flattenTargetText(chunkAdv));
+  assert.ok(flattenTargetText(chunkAdv).includes('Al despuntar el alba'));
+
+  const sentIntro = selectWeavePassage('sentence', 52, 'A1');
+  const sentAdv = selectWeavePassage('sentence', 52, 'C2');
+  assert.notEqual(flattenTargetText(sentIntro), flattenTargetText(sentAdv));
+
+  const pcts = sampleRatios.map((r) => selectWeavePassage('chunk', r, 'auto').actualPct);
+  assert.ok(pcts[0] < pcts[1] && pcts[1] < pcts[2] && pcts[2] < pcts[3]);
+
+  const descChunk = describeWeave('chunk', 38, 'auto');
+  assert.ok(descChunk.includes('About 38% Spanish.'));
+  assert.ok(descChunk.includes('judge the level'));
+
+  const descSentence = describeWeave('sentence', 22, 'C1');
+  assert.ok(descSentence.includes('About 22% Spanish.'));
+  assert.ok(descSentence.includes('Advanced:'));
+  assert.ok(descSentence.includes('Spanish sentence every few lines'));
+});
+
+test('studioReducer manages popovers, sentence bar, player, font scale, and saved word sync', () => {
   const initial = createInitialStudioState();
   assert.equal(initial.pairId, 'en-es');
-  assert.equal(initial.inspectLevel, 'word');
-  assert.equal(initial.sentenceAction, 'explain');
+  assert.equal(initial.readingMode, 'diglot');
+  assert.equal(initial.glossMode, 'adaptive');
   assert.equal(initial.aidModes.ipa, 'off');
-  assert.equal(initial.activeWordId, STUDIO_FIXTURES['en-es'].defaultWordId);
+  assert.equal(initial.fontSizeStep, 0);
+  assert.deepEqual(initial.popover, { kind: 'closed' });
+  assert.equal(initial.selectedSentenceId, null);
+  assert.equal(initial.playerOpen, false);
   assert.equal(initial.activeSentenceId, STUDIO_FIXTURES['en-es'].defaultSentenceId);
+  assert.equal(initial.playbackRateIndex, 3);
+  assert.equal(PLAYBACK_RATE_STEPS[initial.playbackRateIndex], 1.0);
+  assert.deepEqual(
+    initial.savedWordIds,
+    STUDIO_FIXTURES['en-es'].focusVocab
+      .filter((item) => item.defaultSaved)
+      .map((item) => item.tokenId),
+  );
 
-  let state = studioReducer(initial, { type: 'SET_PEEK', wordId: 'es-s1-mientras', open: true });
-  state = studioReducer(state, { type: 'SET_PEEK', wordId: 'es-s1-mientras', open: true });
-  assert.deepEqual(state.peekedWordIds, ['es-s1-mientras']);
+  let state = studioReducer(initial, { type: 'OPEN_WORD_POPOVER', wordId: 'es-s4-escuchar' });
+  assert.deepEqual(state.popover, {
+    kind: 'word',
+    wordId: 'es-s4-escuchar',
+    showFullEntry: false,
+  });
+  assert.equal(state.activeSentenceId, 'es-s4');
+  assert.equal(state.selectedSentenceId, null);
+
+  state = studioReducer(state, { type: 'TOGGLE_FULL_ENTRY' });
+  assert.deepEqual(state.popover, {
+    kind: 'word',
+    wordId: 'es-s4-escuchar',
+    showFullEntry: true,
+  });
+
+  state = studioReducer(state, { type: 'CLOSE_POPOVER' });
+  assert.deepEqual(state.popover, { kind: 'closed' });
+
+  state = studioReducer(state, { type: 'SELECT_SENTENCE_BAR', sentenceId: 'es-s2' });
+  assert.equal(state.selectedSentenceId, 'es-s2');
+  assert.equal(state.activeSentenceId, 'es-s2');
+
+  state = studioReducer(state, {
+    type: 'OPEN_SENTENCE_POPOVER',
+    sentenceId: 'es-s2',
+    action: 'translate',
+  });
+  assert.deepEqual(state.popover, {
+    kind: 'sentence',
+    sentenceId: 'es-s2',
+    action: 'translate',
+  });
+  assert.equal(state.selectedSentenceId, null);
 
   state = studioReducer(state, { type: 'SWAP_TRANSLATION_DIRECTION' });
   assert.equal(state.translationReversed, true);
+
+  state = studioReducer(state, {
+    type: 'OPEN_SENTENCE_POPOVER',
+    sentenceId: 'es-s2',
+    action: 'explain',
+  });
+  assert.equal(state.popover.kind, 'sentence');
+  assert.equal(state.popover.action, 'explain');
+
+  const newToken = findTokenById(STUDIO_FIXTURES['en-es'], 'es-s1-despierta');
+  const matureToken = findTokenById(STUDIO_FIXTURES['en-es'], 'es-s1-mientras');
+  assert.ok(newToken && matureToken);
+  assert.equal(getEffectiveStage(newToken, state.savedWordIds), 'new');
+  assert.equal(getEffectiveStage(matureToken, state.savedWordIds), 'mature');
+
+  state = studioReducer(state, { type: 'TOGGLE_SAVE_WORD', wordId: 'es-s1-despierta' });
+  assert.ok(state.savedWordIds.includes('es-s1-despierta'));
+  assert.equal(getEffectiveStage(newToken, state.savedWordIds), 'learning');
+
+  state = studioReducer(state, { type: 'TOGGLE_SAVE_WORD', wordId: 'es-s1-mientras' });
+  assert.equal(getEffectiveStage(matureToken, state.savedWordIds), 'mature');
+
+  state = studioReducer(state, { type: 'TOGGLE_SAVE_WORD', wordId: 'es-s1-despierta' });
+  assert.equal(state.savedWordIds.includes('es-s1-despierta'), false);
+  assert.equal(getEffectiveStage(newToken, state.savedWordIds), 'new');
+
+  for (let i = 0; i < 6; i += 1) {
+    state = studioReducer(state, { type: 'STEP_FONT_SIZE', delta: 1 });
+  }
+  assert.equal(state.fontSizeStep, 3);
+  for (let i = 0; i < 10; i += 1) {
+    state = studioReducer(state, { type: 'STEP_FONT_SIZE', delta: -1 });
+  }
+  assert.equal(state.fontSizeStep, -2);
+
+  state = studioReducer(state, { type: 'SET_PLAYER_OPEN', open: true, sentenceId: 'es-s3' });
+  assert.equal(state.playerOpen, true);
+  assert.equal(state.activeSentenceId, 'es-s3');
+
+  const seenRates = [];
+  for (let i = 0; i < PLAYBACK_RATE_STEPS.length; i += 1) {
+    state = studioReducer(state, { type: 'CYCLE_PLAYBACK_RATE' });
+    seenRates.push(PLAYBACK_RATE_STEPS[state.playbackRateIndex]);
+  }
+  assert.deepEqual(seenRates, [1.2, 1.5, 0.6, 0.75, 0.9, 1.0]);
+
+  state = studioReducer(state, { type: 'TOGGLE_AUDIO_TARGET_ONLY' });
+  assert.equal(state.audioTargetOnly, true);
+
+  state = studioReducer(state, { type: 'SET_PEEK', wordId: 'es-s1-mientras', open: true });
+  state = studioReducer(state, { type: 'SET_PEEK', wordId: 'es-s1-mientras', open: true });
+  assert.deepEqual(state.peekedWordIds, ['es-s1-mientras']);
 
   state = studioReducer(state, { type: 'SELECT_PAIR', pairId: 'ja-ko' });
   assert.equal(state.pairId, 'ja-ko');
   assert.equal(state.aidModes.hanja, 'adaptive');
   assert.equal(state.aidModes.furigana, 'adaptive');
-  assert.equal(state.activeWordId, STUDIO_FIXTURES['ja-ko'].defaultWordId);
+  assert.deepEqual(state.popover, { kind: 'closed' });
+  assert.equal(state.selectedSentenceId, null);
+  assert.equal(state.playerOpen, false);
   assert.equal(state.activeSentenceId, STUDIO_FIXTURES['ja-ko'].defaultSentenceId);
   assert.deepEqual(state.peekedWordIds, []);
   assert.equal(state.translationReversed, false);
-
-  state = studioReducer(state, {
-    type: 'SELECT_SENTENCE',
-    sentenceId: 'ko-s2',
-    action: 'translate',
-  });
-  assert.equal(state.inspectLevel, 'sentence');
-  assert.equal(state.activeSentenceId, 'ko-s2');
-  assert.equal(state.sentenceAction, 'translate');
-
-  state = studioReducer(state, { type: 'SELECT_WORD', wordId: 'ko-s1-sijang' });
-  assert.equal(state.inspectLevel, 'word');
-  assert.equal(state.activeWordId, 'ko-s1-sijang');
-  assert.equal(state.activeSentenceId, 'ko-s1');
-
-  const progression = ['new', 'learning', 'young', 'mature', 'new'];
-  for (let i = 0; i < progression.length - 1; i += 1) {
-    state = studioReducer(state, {
-      type: 'CYCLE_SAVE_WORD',
-      wordId: 'ko-s1-cheonmak',
-      currentStage: progression[i],
-    });
-    assert.equal(state.savedWordStages['ko-s1-cheonmak'], progression[i + 1]);
-  }
-
-  state = studioReducer(state, {
-    type: 'CYCLE_SAVE_WORD',
-    wordId: 'ko-s1-cheonmak',
-    currentStage: 'due',
-  });
-  assert.equal(state.savedWordStages['ko-s1-cheonmak'], 'young');
-
-  const token = findTokenById(STUDIO_FIXTURES['ja-ko'], 'ko-s1-cheonmak');
-  assert.ok(token);
-  assert.equal(getEffectiveStage(token, state.savedWordStages), 'young');
-
-  state = studioReducer(state, { type: 'TOGGLE_AUDIO_TARGET_ONLY' });
-  assert.equal(state.audioTargetOnly, true);
+  assert.deepEqual(
+    state.savedWordIds,
+    STUDIO_FIXTURES['ja-ko'].focusVocab
+      .filter((item) => item.defaultSaved)
+      .map((item) => item.tokenId),
+  );
 });
 
 test('routePairSegmenter classifies all 110 directed language pairs and dual aids accurately', () => {
@@ -299,17 +490,46 @@ test('routePairSegmenter classifies all 110 directed language pairs and dual aid
   assert.equal(deAr.showcasePairId, undefined);
 });
 
-test('studio fixtures and weave spectrum uphold domain invariants', () => {
+test('studio fixtures uphold continuous reader paragraphs, rail metadata, and lookup contracts', () => {
   assert.deepEqual(STUDIO_PAIR_ORDER, ['en-es', 'en-zh', 'en-ja', 'ja-ko', 'en-ar']);
 
   for (const pairId of STUDIO_PAIR_ORDER) {
     const fixture = STUDIO_FIXTURES[pairId];
+    assert.ok(fixture.baseName.length > 0, `${pairId} has baseName`);
+    assert.ok(fixture.targetName.length > 0, `${pairId} has targetName`);
+    assert.ok(fixture.wordCount > 0, `${pairId} has wordCount`);
+    assert.ok(fixture.coveragePct > 0 && fixture.coveragePct <= 100, `${pairId} coveragePct valid`);
+    assert.ok(fixture.coverageSummary.length > 0, `${pairId} has coverageSummary`);
+    assert.ok(fixture.newToYou.length >= 3, `${pairId} has newToYou pills`);
+    assert.equal(fixture.sentences.length, 4, `${pairId} has 4 continuous sentences`);
+    assert.equal(fixture.paragraphs.length, 2, `${pairId} groups into 2 paragraphs`);
+    assert.deepEqual(
+      fixture.paragraphs.flat(),
+      fixture.sentences.map((s) => s.id),
+      `${pairId} paragraphs cover every sentence in order`,
+    );
+
     assert.ok(findTokenById(fixture, fixture.defaultWordId), `${pairId} defaultWordId exists`);
     assert.ok(
       findSentenceById(fixture, fixture.defaultSentenceId),
       `${pairId} defaultSentenceId exists`,
     );
-    assert.equal(fixture.sentences.length, 2, `${pairId} has 2 sentences`);
+    assert.ok(
+      findSentenceForWord(fixture, fixture.defaultWordId),
+      `${pairId} defaultWordId resolves to owning sentence`,
+    );
+
+    assert.ok(fixture.focusVocab.length >= 5, `${pairId} has focusVocab`);
+    assert.ok(
+      fixture.focusVocab.some((item) => item.defaultSaved),
+      `${pairId} seeds at least one defaultSaved focus item`,
+    );
+    for (const item of fixture.focusVocab) {
+      const token = findTokenById(fixture, item.tokenId);
+      assert.ok(token && token.role === 'target', `${pairId} focusVocab ${item.id} links to target token`);
+    }
+    assert.equal(fixture.recycledVocab.length, 2, `${pairId} has 2 recycledVocab items`);
+    assert.ok(fixture.grammarNotes.length >= 2, `${pairId} has grammarNotes`);
 
     for (const sentence of fixture.sentences) {
       const targetTokens = sentence.tokens.filter((token) => token.role === 'target');
@@ -318,20 +538,13 @@ test('studio fixtures and weave spectrum uphold domain invariants', () => {
         targetTokens.some((token) => token.stage === 'mature'),
         `${sentence.id} includes a mature token for adaptive hiding`,
       );
+      for (const token of targetTokens) {
+        assert.ok(token.lookup, `${token.id} has lookup`);
+        assert.ok(token.lookup.sourceLabel.length > 0, `${token.id} has sourceLabel`);
+        assert.ok(token.lookup.fullEntry && token.lookup.fullEntry.length > 0, `${token.id} has fullEntry`);
+      }
       assert.equal(sentence.grammarPoints.length, 3, `${sentence.id} has 3 grammar points`);
       assert.equal(sentence.grammarHeadings.length, 3, `${sentence.id} has 3 grammar headings`);
-    }
-  }
-
-  assert.equal(WEAVE_SPECTRUM.length, 4);
-  for (const stage of WEAVE_SPECTRUM) {
-    const targetTokens = stage.tokens.filter((token) => token.role === 'target');
-    assert.ok(targetTokens.length >= 4, `${stage.id} has clickable target tokens`);
-    for (const token of targetTokens) {
-      assert.ok(token.gloss, `${token.id} has gloss`);
-      assert.ok(token.stage, `${token.id} has mastery stage`);
-      assert.ok(token.aid, `${token.id} has aid`);
-      assert.ok(token.lookup, `${token.id} has lookup entry`);
     }
   }
 });
