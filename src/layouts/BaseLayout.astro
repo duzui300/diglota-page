@@ -1,0 +1,105 @@
+---
+interface Props {
+  title?: string;
+  description?: string;
+}
+
+const {
+  title = 'Diglota: local-first bilingual diglot reader',
+  description = 'Read real prose in two languages at once. Diglota weaves 11 languages across 110 pairs with word-level glosses, script aids, sentence grammar breakdowns, and FSRS spaced review on your own machine.',
+} = Astro.props;
+---
+
+<!doctype html>
+<html lang="en" data-theme="paper">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <link rel="icon" type="image/svg+xml" href="/brand/favicon.svg" />
+    <link rel="preload" href="/fonts/newsreader-normal-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/hanken-grotesk-normal-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Noto+Serif+JP:wght@400;500&family=Noto+Serif+KR:wght@400;500&family=Noto+Serif+SC:wght@400;500&display=swap"
+    />
+    <script is:inline>
+      (function () {
+        try {
+          var saved = localStorage.getItem('diglota-theme');
+          var theme = saved === 'sepia' || saved === 'night' || saved === 'paper' ? saved : 'paper';
+          document.documentElement.dataset.theme = theme;
+        } catch (e) {
+          document.documentElement.dataset.theme = 'paper';
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+
+    <header class="site-topbar">
+      <div class="site-topbar-inner">
+        <a class="site-brand" href="#weave" aria-label="Diglota home">
+          <img class="brand-symbol brand-for-light" src="/brand/diglota-mark.svg" alt="" aria-hidden="true" width="41" height="28" />
+          <img class="brand-symbol brand-for-dark" src="/brand/diglota-mark-night.svg" alt="" aria-hidden="true" width="41" height="28" />
+          <img class="brand-word brand-for-light" src="/brand/diglota-wordmark.svg" alt="" aria-hidden="true" width="63" height="22" />
+          <img class="brand-word brand-for-dark" src="/brand/diglota-wordmark-night.svg" alt="" aria-hidden="true" width="63" height="22" />
+        </a>
+
+        <nav class="site-nav" aria-label="Page sections">
+          <a href="#weave">Weave</a>
+          <a href="#reading-studio">Reading studio</a>
+          <a href="#languages">Languages</a>
+          <a href="#download">Download</a>
+        </nav>
+
+        <div class="site-topbar-right">
+          <div class="theme-switch" role="group" aria-label="Reading theme">
+            <button type="button" data-theme-set="paper" aria-pressed="true">Paper</button>
+            <button type="button" data-theme-set="sepia" aria-pressed="false">Sepia</button>
+            <button type="button" data-theme-set="night" aria-pressed="false">Night</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main id="main-content" class="site-main">
+      <slot />
+    </main>
+
+    <script is:inline>
+      (function () {
+        var buttons = document.querySelectorAll('[data-theme-set]');
+        function applyTheme(theme) {
+          document.documentElement.dataset.theme = theme;
+          buttons.forEach(function (btn) {
+            btn.setAttribute('aria-pressed', String(btn.getAttribute('data-theme-set') === theme));
+          });
+          try {
+            localStorage.setItem('diglota-theme', theme);
+          } catch (e) {}
+        }
+        var current = document.documentElement.dataset.theme || 'paper';
+        applyTheme(current);
+        buttons.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            var next = btn.getAttribute('data-theme-set');
+            if (next === 'paper' || next === 'sepia' || next === 'night') {
+              applyTheme(next);
+            }
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>
