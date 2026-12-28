@@ -145,10 +145,13 @@ export default function ReadingStudio() {
   const [replayNonce, setReplayNonce] = useState(0);
   const [popoverCoords, setPopoverCoords] = useState<AnchorCoords>({ top: 56, left: 0 });
   const [selectionCoords, setSelectionCoords] = useState<AnchorCoords>({ top: 40, left: 0 });
+  const [finishedPairs, setFinishedPairs] = useState<Partial<Record<StudioPairId, boolean>>>({});
+  const [exportCopied, setExportCopied] = useState(false);
 
   const bookColRef = useRef<HTMLDivElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const selectionBarRef = useRef<HTMLDivElement | null>(null);
+  const exportTimerRef = useRef<number | null>(null);
 
   const speech = useSpeechPreview();
   const fixture = STUDIO_FIXTURES[state.pairId];
@@ -315,7 +318,8 @@ export default function ReadingStudio() {
         target.closest('[data-word-id]') ||
         target.closest('.dg-sent-play') ||
         target.closest('.dg-unknown-chip') ||
-        target.closest('.dg-vocab-term')
+        target.closest('.dg-vocab-term') ||
+        target.closest('.dg-book-sentence-actions')
       ) {
         return;
       }
@@ -429,10 +433,62 @@ export default function ReadingStudio() {
     { id: 'target', label: `${fixture.targetName} only` },
   ];
 
+  useEffect(() => {
+    return () => {
+      if (exportTimerRef.current !== null) {
+        window.clearTimeout(exportTimerRef.current);
+      }
+    };
+  }, []);
+
   const readerFontPx = 20 + state.fontSizeStep * 2;
-  const readingProgressPct = Math.round(
-    ((activeSentenceIndex + 1) / Math.max(1, fixture.sentences.length)) * 100,
-  );
+  const isFinished = Boolean(finishedPairs[state.pairId]);
+  const readingProgressPct = isFinished
+    ? 100
+    : Math.round(
+        ((activeSentenceIndex + 1) / Math.max(1, fixture.sentences.length)) * 100,
+      );
+
+  const totalFocusCount = fixture.focusVocab.length;
+  const savedFocusCount = fixture.focusVocab.filter((item) =>
+    state.savedWordIds.includes(item.tokenId),
+  ).length;
+  const deckProgressPct =
+    totalFocusCount > 0 ? Math.round((savedFocusCount / totalFocusCount) * 100) : 0;
+
+  const meterTransition = prefersReduced
+    ? { duration: 0 }
+    : { type: 'spring' as const, stiffness: 300, damping: 32 };
+
+  const handleToggleFinished = () => {
+    setFinishedPairs((prev) => ({
+      ...prev,
+      [state.pairId]: !prev[state.pairId],
+    }));
+  };
+
+  const handleExportMarkdown = () => {
+    const savedLines = fixture.focusVocab
+      .filter((item) => state.savedWordIds.includes(item.tokenId))
+      .map((item) => `- ${item.term} — ${item.gloss}`);
+    const markdown = [
+      `# ${fixture.nativeTitle}`,
+      '',
+      ...fixture.sentences.map((sentence) => sentenceDisplayText(sentence)),
+      ...(savedLines.length > 0 ? ['', '## Saved vocabulary', ...savedLines] : []),
+    ].join('\n');
+
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(markdown).catch(() => {});
+    }
+    setExportCopied(true);
+    if (exportTimerRef.current !== null) {
+      window.clearTimeout(exportTimerRef.current);
+    }
+    exportTimerRef.current = window.setTimeout(() => {
+      setExportCopied(false);
+    }, 1800);
+  };
 
   const handleToggleReadAloud = () => {
     if (state.playerOpen) {
@@ -494,6 +550,7 @@ export default function ReadingStudio() {
                 className={`studio-pair-tab${isActive ? ' is-active' : ''}`}
                 onClick={() => {
                   speech.stop();
+                  setExportCopied(false);
                   dispatch({ type: 'SELECT_PAIR', pairId });
                   setReplayNonce((n) => n + 1);
                 }}
@@ -517,9 +574,6 @@ export default function ReadingStudio() {
             );
           })}
         </div>
-        <p className="studio-pair-hint">
-          Click any teal word to look it up; click a sentence handle or select text for Hear, Translate, or Explain.
-        </p>
       </div>
 
       <div
@@ -852,6 +906,94 @@ export default function ReadingStudio() {
                     />
                     <span>Mature (adaptive aids fade)</span>
                   </span>
+                </div>
+
+                <div className="dg-book-footer">
+                  <div className="dg-book-sentence-bar">
+                    <span className="dg-book-footer-label">
+                      Try sentence tools
+                    </span>
+                    <div
+                      className="dg-book-sentence-actions"
+                      role="group"
+                      aria-label="Active sentence tools"
+                    >
+                      <button
+                        type="button"
+                        className="dg-sent-action-btn"
+                        onClick={() => {
+                          dispatch({
+                            type: 'SET_PLAYER_OPEN',
+                            open: true,
+                            sentenceId: activeSentence.id,
+                          });
+                          speakSentence(activeSentence);
+                        }}
+                      >
+                        Hear sentence
+                      </button>
+                      <button
+                        type="button"
+                        className="dg-sent-action-btn"
+                        onClick={() =>
+                          openSentencePopover(activeSentence.id, 'translate')
+                        }
+                      >
+                        Translate sentence
+                      </button>
+                      <button
+                        type="button"
+                        className="dg-sent-action-btn"
+                        onClick={() =>
+                          openSentencePopover(activeSentence.id, 'explain')
+                        }
+                      >
+                        Explain grammar
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="dg-book-mastery-row">
+                    <div className="dg-deck-progress">
+                      <span className="dg-deck-count">
+                        {savedFocusCount} / {totalFocusCount} saved in deck
+                      </span>
+                      <div
+                        className="dg-deck-meter"
+                        role="progressbar"
+                        aria-label="Focus vocabulary saved in deck"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={deckProgressPct}
+                      >
+                        <motion.div
+                          className="dg-deck-meter-fill"
+                          initial={false}
+                          animate={{ width: `${deckProgressPct}%` }}
+                          transition={meterTransition}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="dg-book-local-actions">
+                      <button
+                        type="button"
+                        className={`dg-finish-btn${isFinished ? ' is-finished' : ''}`}
+                        aria-pressed={isFinished}
+                        onClick={handleToggleFinished}
+                      >
+                        {isFinished ? 'Finished' : 'Mark as finished'}
+                      </button>
+                      <button
+                        type="button"
+                        className={`dg-export-pill${exportCopied ? ' is-copied' : ''}`}
+                        aria-live="polite"
+                        onClick={handleExportMarkdown}
+                      >
+                        {exportCopied ? 'Copied .md' : 'Export .md'}
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </motion.article>
             </AnimatePresence>
